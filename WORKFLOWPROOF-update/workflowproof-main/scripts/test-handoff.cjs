@@ -1,0 +1,35 @@
+require('./register-engine.cjs');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { auditWorkflow } = require('../src/engine/audit.ts');
+const { DEMO_WORKFLOW } = require('../src/demo/workflow.ts');
+const { handoffToHtml } = require('../src/utils/handoff.ts');
+const { validateCheckoutUrl } = require('../src/lib/checkout.ts');
+const report = auditWorkflow(DEMO_WORKFLOW);
+const original = JSON.stringify(report);
+const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(DEMO_WORKFLOW)).digest('hex');
+const options = { agency: 'Example Agency', client: 'Synthetic handoff', reviewer: 'Demo preparer', workflowSha256: digest, shareSafe: true };
+const html = handoffToHtml(report, options);
+assert.ok(html.includes('Executive summary') && html.includes('Delivery checklist') && html.includes('WorkflowProof'));
+assert.ok(html.includes('Share-safe mode:') && html.includes(digest));
+assert.equal(JSON.stringify(report), original);
+const injection = handoffToHtml(report, { ...options, agency: '<script>alert(1)</script>', logo: 'https://tracker.invalid/logo.png' });
+assert.ok(!injection.includes('<script>alert(1)</script>') && injection.includes('&lt;script&gt;'));
+assert.ok(!injection.includes('tracker.invalid'));
+const privateReport = structuredClone(report);
+privateReport.workflowName = 'private-workflow@example.com';
+const redacted = handoffToHtml(privateReport, options);
+assert.ok(!redacted.includes('private-workflow@example.com'));
+assert.ok(handoffToHtml(privateReport, { ...options, shareSafe: false }).includes('private-workflow@example.com'));
+const acceptedReport = structuredClone(report);
+assert.ok(acceptedReport.issues.length);
+acceptedReport.issues[0].acceptance = { issueId: acceptedReport.issues[0].id, ruleId: acceptedReport.issues[0].ruleId, owner: 'Review owner', reason: 'Documented review reason', acceptedAt: new Date().toISOString(), expiresAt: '2027-01-01' };
+assert.ok(handoffToHtml(acceptedReport, options).includes('Documented review reason'));
+for (const invalid of ['', 'javascript:alert(1)', 'http://buy.stripe.com/x', 'https://buy.stripe.com.evil.test/x', 'https://buy.stripe.com@evil.test/x', 'https://evil.test/x', 'https://buy.stripe.com:9443/x']) assert.equal(validateCheckoutUrl(invalid), null);
+for (const valid of ['https://buy.stripe.com/test', 'https://checkout.paddle.com/test', 'https://example.lemonsqueezy.com/buy/test']) assert.equal(validateCheckoutUrl(valid), valid);
+console.log('PASS handoff rendering, redaction, source preservation, injection safety, accepted risks and payment URL validation');
+if (process.argv.includes('--sample')) {
+  fs.writeFileSync(path.join(__dirname, '../public/sample-audit.html'), html.replace('</body>', '<section class="sample-offer"><h2>Handoff Sprint · USD 149</h2><p>Up to 3 sanitized workflows, executive report and one re-audit. Agency Pro USD 59 / 30 days; Team &amp; CI USD 199 / 30 days. Manual renewal; no automatic debit.</p><a href="/?book=handoff">Book a Handoff Sprint</a><p>This sample is synthetic and does not attest to a paid or human review.</p></section></body>'));
+  console.log('Generated synthetic executive sample from the production renderer.');
+}

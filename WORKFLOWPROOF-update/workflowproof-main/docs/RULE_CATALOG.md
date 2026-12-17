@@ -1,6 +1,6 @@
-# Rule catalog v0.8
+# Rule catalog v0.15.0
 
-The current engine contains **59 deterministic audit rules**. Findings are static evidence for review; they are not proof of exploitation or runtime failure.
+The current engine contains **60 deterministic audit rules**. Findings are static evidence for review; they are not proof of exploitation or runtime failure.
 
 ## Reliability
 
@@ -69,3 +69,5 @@ The current engine contains **59 deterministic audit rules**. Findings are stati
 `WEBHOOK_SIDE_EFFECT_NO_DEDUP` classifies reachable side effects before assigning severity. Ordinary communications and business-data writes are **High**. Visible money movement, destructive mutation, or access/privilege changes can be **Critical**. The finding includes impact class, reversibility, financial risk and affected actions.
 
 The source of truth is `src/engine/rules.ts`.
+
+All 60 rule IDs and contextual framework classifications: [CONTROL_MAPPING.md](CONTROL_MAPPING.md). No certification or complete OWASP coverage is claimed.

@@ -31,6 +31,10 @@ import type {
   SelfTestResult,
 } from './types/workflow';
 import { downloadJson, downloadText, reportToHtml, testsToMarkdown } from './utils/download';
+import { AgencyHandoff } from './components/AgencyHandoff';
+import { HandoffBooking, MarketingSections, MarketingFooter, ReportPreview, TelemetryConsent } from './components/AgencyMarketing';
+import { track, setTelemetrySink } from './lib/telemetry';
+import { hasCurrentPaidPlan, type EntitlementProfile } from './lib/entitlements';
 import { DropZone } from './components/DropZone';
 import { ScoreCard } from './components/ScoreCard';
 import { Breakdown } from './components/Breakdown';
@@ -40,9 +44,6 @@ import { ProposalWorkbench } from './components/ProposalWorkbench';
 import { RiskAcceptanceWorkbench } from './components/RiskAcceptanceWorkbench';
 import { ComparisonPanel } from './components/ComparisonPanel';
 import { SelfTestPanel } from './components/SelfTestPanel';
-
-const AUDIT_EMAIL = 'nuvekoia@gmail.com';
-const AUDIT_MAILTO = `mailto:${AUDIT_EMAIL}?subject=${encodeURIComponent('WorkflowProof assisted audit inquiry')}&body=${encodeURIComponent('Hi, I am interested in the WorkflowProof $49 pilot audit.\n\nMy workflow context: \n\nTarget handoff or release date: \n\nPlease send me the intake instructions. I will not attach workflow exports, credentials, tokens, customer data, or production URLs to this first email.\n')}`;
 
 function safeName(name: string) { return name.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'workflow'; }
 function sameIssue(a: { ruleId: string; nodeName?: string }, b: { ruleId: string; nodeName?: string }) {
@@ -79,6 +80,7 @@ interface AcceptanceSession {
 }
 
 export default function App() {
+  const [bookingOpen, setBookingOpen] = useState(() => new URLSearchParams(location.search).get('book') === 'handoff');
   const [workflow, setWorkflow] = useState<N8nWorkflow | null>(null);
   const [report, setReport] = useState<AuditReport | null>(null);
   const [fileName, setFileName] = useState('');
@@ -100,10 +102,18 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
   const [cloudMessage, setCloudMessage] = useState('');
+  const [entitlement, setEntitlement] = useState<EntitlementProfile | null>(null);
+  const paidCloud = hasCurrentPaidPlan(entitlement);
   const [credits, setCredits] = useState<number | null>(null);
   const [history, setHistory] = useState<Array<{ id: string; workflow_name: string; score: number; created_at: string }>>([]);
   const compareInputRef = useRef<HTMLInputElement | null>(null);
   const acceptanceInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const client = supabase;
+    setTelemetrySink(client ? async (event) => { const { error } = await client.rpc('record_funnel_event', { p_event: event }); if (error) throw error; } : undefined);
+    return () => setTelemetrySink(undefined);
+  }, []);
 
   useEffect(() => {
     if (!supabase) { setAuthLoading(false); return; }
@@ -121,16 +131,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!supabase || !user) { setCredits(null); setHistory([]); return; }
+    if (!supabase || !user) { setCredits(null); setEntitlement(null); setHistory([]); return; }
     let alive = true;
     (async () => {
       const [{ data: profile, error: profileError }, { data: reports }] = await Promise.all([
-        supabase.from('profiles').select('free_scans_remaining').eq('id', user.id).single(),
+        supabase.from('profiles').select('free_scans_remaining,plan,subscription_status,subscription_expires_at,current_period_end').eq('id', user.id).single(),
         supabase.from('scan_reports').select('id, workflow_name, score, created_at').order('created_at', { ascending: false }).limit(10),
       ]);
       if (!alive) return;
       if (profileError) setAuthMessage('Cloud history is temporarily unavailable. You can still scan locally.');
-      else setCredits(profile.free_scans_remaining);
+      else { setCredits(profile.free_scans_remaining); setEntitlement(profile); }
       setHistory(reports || []);
     })();
     return () => { alive = false; };
@@ -149,15 +159,15 @@ export default function App() {
       if (authMode === 'signup') {
         const { data, error } = await supabase.auth.signUp({ email: authEmail.trim(), password: authPassword });
         if (error) throw error;
-        if (!data.session) setAuthMessage('Cuenta creada. Revisá tu correo para confirmar el registro y después iniciá sesión.');
+        if (!data.session) setAuthMessage('Account created. Check your email to confirm registration, then sign in.');
         else setAuthMessage('Account created. You have two cloud report saves.');
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword });
         if (error) throw error;
-        setAuthMessage('Sesión iniciada correctamente.');
+        setAuthMessage('Signed in successfully.');
       }
     } catch (e) {
-      setAuthMessage(e instanceof Error ? e.message : 'No pudimos completar el acceso.');
+      setAuthMessage(e instanceof Error ? e.message : 'Could not sign in. Please try again.');
     } finally { setAuthBusy(false); }
   }
 
@@ -170,7 +180,7 @@ export default function App() {
   async function downloadSavedReport(id: string, name: string) {
     if (!supabase) return;
     const { data, error } = await supabase.from('scan_reports').select('report').eq('id', id).single();
-    if (error || !data?.report) { setAuthMessage('No pudimos recuperar ese informe.'); return; }
+    if (error || !data?.report) { setAuthMessage('Could not retrieve that report.'); return; }
     downloadJson(`${safeName(name)}-saved-report.json`, data.report);
   }
 
@@ -203,6 +213,7 @@ export default function App() {
         if (Array.isArray(saved)) restored = saved.filter((item) => item && typeof item.issueId === 'string' && typeof item.ruleId === 'string' && typeof item.owner === 'string' && typeof item.reason === 'string');
       } catch { /* Corrupt local data must never prevent an audit. */ }
       const result = auditWorkflow(raw, restored);
+      track('workflow_scanned');
       setWorkflow(raw); setReport(result); setFileName(file.name); setWorkflowKey(key); setAcceptances(restored);
     } catch (e) {
       setWorkflow(null); setReport(null);
@@ -221,7 +232,7 @@ export default function App() {
         p_score: result.score,
         p_report: result,
       });
-      if (saveError) throw new Error(saveError.message.includes('NO_FREE_SCANS') ? 'You have used your two cloud report saves.' : `No pudimos guardar el informe: ${saveError.message}`);
+      if (saveError) throw new Error(saveError.message.includes('NO_FREE_SCANS') ? 'You have used your two cloud report saves.' : `Could not save the report: ${saveError.message}`);
       setCredits(typeof saved?.remaining === 'number' ? saved.remaining : Math.max(0, (credits ?? 2) - 1));
       setHistory((items) => [{ id: saved.report_id, workflow_name: result.workflowName || fileName, score: result.score, created_at: new Date().toISOString() }, ...items].slice(0, 10));
 
@@ -232,6 +243,7 @@ export default function App() {
   }
 
   async function loadDemo(brokenRoute = false) {
+    track('demo_loaded');
     setError(''); setProof(null); setShowTests(false); setProposalSession(null); setAcceptanceSession(null); setComparison(null); setAcceptances([]); setWorkflowKey('');
     const raw = structuredClone(DEMO_WORKFLOW);
     if (brokenRoute) {
@@ -368,6 +380,7 @@ export default function App() {
   }
 
   async function downloadReleasePack(sanitized = false) {
+    track('release_pack_downloaded');
     if (!activeWorkflow || !activeReport) return;
     const workflowSha256 = await sha256Json(activeWorkflow);
     const selfTestEvidence = runSelfTest();
@@ -436,20 +449,17 @@ export default function App() {
     return (
       <div className="app-shell">
         <header className="topbar">
-          <div className="brand" onClick={reset}><div className="mark">W</div><span>WorkflowProof</span><em>v0.13.1</em></div>
-          <div className="top-meta">Automation preflight for n8n workflows</div>
-          {user && <div className="account-chip"><span>{user.email}</span><b>{credits ?? '…'} cloud saves</b><button onClick={signOut}>Sign out</button></div>}
+          <div className="brand" onClick={reset}><div className="mark">W</div><span>WorkflowProof</span><em>v0.15.0</em></div>
+          <div className="top-meta">AI & Automation Governance Gate</div>
+          {user && <div className="account-chip"><span>{user.email}</span><b>{paidCloud ? 'Paid cloud history' : `${credits ?? '…'} cloud saves`}</b><button onClick={signOut}>Sign out</button></div>}
         </header>
         <main className="landing">
           <section className="hero">
-            <div className="kicker">SCAN LOCALLY · SHARE SAFELY · SHIP WITH EVIDENCE</div>
-            <h1>Catch costly workflow mistakes<br/><span>before they reach production.</span></h1>
-            <p>WorkflowProof is a local preflight for n8n exports: actionable evidence for reliability, duplicate actions, security, data safety and AI risk—without uploading your workflow.</p>
-            <div className="landing-tools">
-              <a className="button-link primary" href="/sample-audit.html">See a CRM handoff review</a>
-              <a className="offer-secondary" href="/acquire.html">Evaluate WorkflowProof for your agency</a>
-            </div>
+            <div className="kicker">FOR N8N AGENCIES · LOCAL QA · CLIENT DELIVERY GOVERNANCE</div>
+            <h1>Govern your next n8n handoff.<br/><span>Give clients evidence they can review.</span></h1>
+            <p>WorkflowProof — AI & Automation Governance Gate provides local static review of n8n exports: actionable evidence for reliability, duplicate actions, security, data safety and AI risk—without uploading your workflow.</p>
           </section>
+          <ReportPreview />
           <section className="panel local-intro" aria-labelledby="local-title">
             <div className="eyebrow">FREE LOCAL SCAN · NO SIGN-UP</div>
             <h2 id="local-title">Review your own workflow now</h2>
@@ -472,35 +482,13 @@ export default function App() {
             </section>
 
           </details>}
-          {user && <p className="local-notice">Local scans are free. Cloud saves remaining: {credits ?? '…'} / 2. Saving is optional.</p>}
+          {user && <p className="local-notice">Local scans are free. Cloud saves remaining: {paidCloud ? 'Active paid plan' : `${credits ?? '…'} / 2`}. Saving is optional.</p>}
           {user && history.length > 0 && <section className="history-card"><div className="eyebrow">YOUR RECENT REPORTS</div><h3>Scan history</h3>{history.map((item) => <div className="history-row" key={item.id}><span>{item.workflow_name}</span><b>Score {item.score}</b><time>{new Date(item.created_at).toLocaleDateString()}</time><button onClick={() => downloadSavedReport(item.id, item.workflow_name)}>Download report</button></div>)}</section>}
           <div className="landing-tools"><button className="primary" onClick={() => loadDemo()}>Run a safe demo</button><button onClick={() => loadDemo(true)}>Test a broken connection</button><button onClick={() => setSelfTest(runSelfTest())}>Run engine self-test</button><span>The demo is synthetic and never contacts a live system. Static analysis is evidence for review, never a security certification.</span></div>
           {selfTest && <SelfTestPanel result={selfTest} onClose={() => setSelfTest(null)} />}
-          <div className="trust-row"><span>✓ Free local scans</span><span>✓ Workflow stays on your device</span><span>✓ No n8n API key</span><span>✓ Analysis runs in your browser</span></div>
+          <div className="trust-row"><span>✓ Free local QA for agencies</span><span>✓ Workflow stays on your device</span><span>✓ No n8n API key</span><span>✓ Reviewable client handoff evidence</span></div>
 
-          <section className="commercial-offer" aria-labelledby="offer-title">
-            <div className="offer-copy">
-              <div className="eyebrow">FOR N8N BUILDERS & AGENCIES</div>
-              <h2 id="offer-title">Want a second pair of eyes before handoff?</h2>
-              <p>Book a human-reviewed pre-production audit. WorkflowProof runs the static checks; a reviewer validates the findings and turns them into a prioritized action plan.</p>
-              <div className="offer-points">
-                <span>✓ One sanitized workflow export</span>
-                <span>✓ Prioritized findings and remediation plan</span>
-                <span>✓ One follow-up review of approved changes</span>
-                <span>✓ Target delivery: two business days after valid intake</span>
-              </div>
-              <small>Static analysis supports review. It does not certify security or guarantee production behavior. No credentials or production access required.</small>
-            </div>
-            <div className="offer-card">
-              <span className="offer-label">FOUNDING PILOT</span>
-              <div className="offer-price">$49 <span>USD</span></div>
-              <p>One workflow · fixed scope</p>
-              <a className="button-link primary" href={AUDIT_MAILTO}>Request an audit</a>
-              <a className="offer-secondary" href="/sample-audit.html" target="_blank" rel="noreferrer">View a sample report</a>
-              <div className="offer-note">No payment is collected on this page. Scope and payment method are confirmed with you before work starts.</div>
-            </div>
-          </section>
-
+          <MarketingSections onBook={() => { track('handoff_cta_clicked'); setBookingOpen(true); }} />
           <section className="feature-strip">
             <div><b>PRE-FLIGHT</b><span>60 deterministic rules inspect an n8n export before a deployment or handoff.</span></div>
             <div><b>REMEDIATE</b><span>Only clearly safe changes are automatic. Every guided change is previewed for approval.</span></div>
@@ -516,7 +504,9 @@ export default function App() {
               <div><b>What remains yours</b><p>Validate real-world behavior, approve every guided change and decide whether a release is safe for your operations.</p></div>
             </div>
           </section>
+          <MarketingFooter /><TelemetryConsent />
         </main>
+        {bookingOpen && <HandoffBooking onClose={() => setBookingOpen(false)} />}
       </div>
     );
   }
@@ -534,16 +524,16 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand" onClick={reset}><div className="mark">W</div><span>WorkflowProof</span><em>v0.13.1</em></div>
-        <div className="top-meta">Automation preflight for n8n workflows</div>
-        {user && <div className="account-chip"><span>{user.email}</span><b>{credits ?? '…'} cloud saves</b><button onClick={signOut}>Sign out</button></div>}
+        <div className="brand" onClick={reset}><div className="mark">W</div><span>WorkflowProof</span><em>v0.15.0</em></div>
+        <div className="top-meta">AI & Automation Governance Gate</div>
+        {user && <div className="account-chip"><span>{user.email}</span><b>{paidCloud ? 'Paid cloud history' : `${credits ?? '…'} cloud saves`}</b><button onClick={signOut}>Sign out</button></div>}
       </header>
 
       <main className="dashboard">
         <input ref={compareInputRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) compareVersion(file); e.currentTarget.value = ''; }} />
         <input ref={acceptanceInputRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) importAcceptances(file); e.currentTarget.value = ''; }} />
         <div className="scan-credit-banner"><span>Local analysis · report stays in this browser</span><button onClick={reset}>Scan another workflow</button></div>
-        {supabase && user && <section className="panel" aria-label="Optional cloud save"><p>Saving sends the full report, including evidence and node names, workflow name and filename to Supabase. Review sensitive details first. Cloud saves left: {credits ?? '…'} / 2.</p><button disabled={cloudBusy || credits === 0} onClick={saveToAccount}>{cloudBusy ? 'Saving…' : 'Save this report to my account'}</button>{cloudMessage && <p role="status">{cloudMessage}</p>}</section>}
+        {supabase && user && <section className="panel" aria-label="Optional cloud save"><p>Saving sends the full report, including evidence and node names, workflow name and filename to Supabase. Review sensitive details first. Cloud saves left: {paidCloud ? 'Active paid plan' : `${credits ?? '…'} / 2`}.</p><button disabled={cloudBusy || (!paidCloud && credits === 0)} onClick={saveToAccount}>{cloudBusy ? 'Saving…' : 'Save this report to my account'}</button>{cloudMessage && <p role="status">{cloudMessage}</p>}</section>}
         <div className="report-head">
           <div><button className="link-button" onClick={reset}>← New scan</button><div className="eyebrow">WORKFLOW</div><h1>{report.workflowName}</h1><p>{fileName} · {report.summary.nodesAnalyzed} nodes · {report.summary.connectionsAnalyzed} connections · {report.summary.rulesRun} rules · engine {currentReport.version}</p></div>
           <div className="actions">
@@ -554,11 +544,12 @@ export default function App() {
         </div>
 
         <section className="dashboard-offer" aria-label="Human-reviewed audit service">
-          <div><b>Need a human-reviewed handoff report?</b><span>Get a prioritized review for one sanitized workflow. Founding pilot: $49 USD.</span></div>
-          <a className="button-link primary" href={AUDIT_MAILTO}>Request an audit</a>
+          <div><b>{(currentReport.summary.openCritical ?? 0) + (currentReport.summary.openHigh ?? 0) > 0 ? 'Open High/Critical risks before client delivery?' : 'Prepare a documented client handoff'}</b><span>{(currentReport.summary.openCritical ?? 0) + (currentReport.summary.openHigh ?? 0) > 0 ? 'Get a prioritized review of the blocking findings, a hardening plan and one re-audit.' : 'Add human review, accepted-risk notes and a delivery checklist.'} Up to 3 workflows · $149 USD.</span></div>
+          <button className="primary" onClick={() => { track('handoff_cta_clicked'); setBookingOpen(true); }}>Book a Handoff Sprint</button>
         </section>
 
         <ScoreCard report={currentReport} />
+        <AgencyHandoff report={currentReport} workflow={activeWorkflow!} comparison={comparison} />
         <div className="governance-strip panel">
           <div><div className="eyebrow">GOVERNANCE</div><h3>Risk acceptance & release evidence</h3><p>Accepted risks remain visible and keep their technical penalties. They only change the production gate while the acceptance is active.</p></div>
           <div className="governance-actions">
@@ -666,8 +657,10 @@ export default function App() {
           onAcceptRisk={startAcceptance}
           onRevokeAcceptance={revokeAcceptance}
         />
-        <footer>WorkflowProof v0.13 candidate · Static analysis provides evidence for review, not a guarantee or security certification. Preview changes, document accepted risks and review the resulting n8n workflow before production.</footer>
+        <MarketingFooter /><TelemetryConsent />
+        <footer>WorkflowProof v0.15.0 · Static analysis provides evidence for review, not a guarantee or security certification. Preview changes, document accepted risks and review the resulting n8n workflow before production.</footer>
       </main>
+      {bookingOpen && <HandoffBooking onClose={() => setBookingOpen(false)} />}
     </div>
   );
 }

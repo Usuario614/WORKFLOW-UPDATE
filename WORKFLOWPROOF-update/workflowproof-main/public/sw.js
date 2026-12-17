@@ -1,4 +1,4 @@
-const CACHE = 'workflowproof-graph-v1';
+const CACHE = 'workflowproof-governance-v0150';
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(CORE))));

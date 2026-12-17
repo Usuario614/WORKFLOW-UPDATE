@@ -1,0 +1,3 @@
+# v0.15.0 — Governance and manual sales
+
+Completed three-plan landing, real rendered report preview, modal waitlist/export, safe PNG/SVG logo upload, print button, executive SHA-256 evidence, all-rule contextual OWASP mapping, recursive privacy-safe CLI, signed expiring manual licenses, HMAC operator cloud billing receiver, atomic replay/stale protections, opt-in first-party funnel counters, merchant terms/privacy/refunds/withdrawal, archived history, commercial playbook and internal data room. Vite updated to 6.4.6 and transitive security fixes applied; audit evidence is in data-room. Manual domestic transfer is the active sales method. External recurring processor, active cloud deployment and real large-customer validation are not represented as complete.

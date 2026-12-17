@@ -1,0 +1,9 @@
+{
+  "version": "0.15.0",
+  "product": "WorkflowProof \u2014 AI & Automation Governance Gate",
+  "commerce": "manual_domestic_usd_transfer",
+  "renewal": "manual_30_days",
+  "cloud_live_verified": false,
+  "automatic_psp_active": false,
+  "large_browser_fixture": "synthetic_64_nodes"
+}

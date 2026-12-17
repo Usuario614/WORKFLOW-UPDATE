@@ -1,4 +1,4 @@
-# WorkflowProof assisted-audit intake
+# Agency Handoff Audit intake — USD 149
 
 Use this intake before accepting a paid assisted audit. It keeps the service bounded and prevents the analyst from receiving credentials or operating a customer system.
 
@@ -16,6 +16,8 @@ Use this intake before accepting a paid assisted audit. It keeps the service bou
 - Direct access to their n8n instance unless a separately agreed, least-privilege engagement makes that necessary.
 
 ## Delivery scope
+
+Up to three sanitized workflows, one executive handoff report, prioritized remediation plan and one follow-up review. Confirm node counts, complexity, buyer contact, delivery date and payment before starting. Arbitrary implementation and live-system changes are excluded.
 
 The standard assisted audit delivers a report, prioritized evidence, a release recommendation, a remediation plan and (where appropriate) a share-safe evidence pack. It does not execute the workflow, change a live instance, certify security/compliance or guarantee production behavior.
 
