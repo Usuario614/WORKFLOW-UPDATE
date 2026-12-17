@@ -7,3 +7,6 @@ data-room/
 operator/private/
 playwright-report/
 test-results/
+
+/sales/
+/operator/

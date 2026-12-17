@@ -20,3 +20,5 @@ Free Local $0; Handoff Sprint $149 once / up to three workflows; Agency Pro $59 
 `docs/CONTROL_MAPPING.md` classifies all rules against contextual OWASP references where relevant. `scripts/audit-workflow.cjs <file|directory> --summary-only` emits aggregate CI evidence without filenames. Exit codes: 0 clear of High/Critical, 1 blocked, 2 invalid input/license/error. Commercial CLI usage requires a valid Team & CI license under LICENSE.md; `--commercial --license FILE` verifies it.
 
 Publish only dist/. Keep operator private keys, licenses, customer records and the internal data room private. See LICENSE.md and THIRD_PARTY_NOTICES.md. Archived documents are history, not current commercial terms.
+
+The seller-only sales/ and operator/ folders are retained in the private merchant ZIP and excluded from the public repository together with data-room/. They are not required to build or test the local scanner. Removing current files from Git does not erase prior commits. Public legal pages intentionally identify the confirmed seller. .env.example contains public transfer setup, not access credentials.
