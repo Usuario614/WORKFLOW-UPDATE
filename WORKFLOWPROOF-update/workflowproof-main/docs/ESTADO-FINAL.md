@@ -24,7 +24,7 @@
 | Action/guía CI sin evidencia sensible | Plantillas incluidas; resumen agregado sin nombres/contenido |
 | OWASP API/LLM | 60 reglas clasificadas; relaciones contextuales, reglas operativas sin equivalencia explícita; no certificación |
 | CLI directorio y summary-only | Implementado y probado; rechazo de symlinks, vacío y errores sin exponer evidencia |
-| verify en CI remoto obligatorio | Ver apartado CI; no se etiqueta una release ni se presume protección obligatoria desde un YAML |
+| verify en CI remoto obligatorio | CI remota SUCCESS; protección obligatoria de rama aún no configurada. Ver evidencia y límites debajo |
 | >50 nodos y móvil 390px | 64 nodos sintéticos, recorrido navegador a 1280/390px y exportación. Flujo REAL de cliente >50 nodos: no disponible |
 | Licencia y páginas legales | Términos comerciales, privacidad, devoluciones y arrepentimiento con identidad/domicilio confirmados, footer enlazado |
 | Archivo histórico | Conservado bajo archive/, fuera de documentación activa |
@@ -41,7 +41,9 @@ npm run test:browser: Chromium 1280/390px, carga de 64 nodos sintéticos, dashbo
 
 ## CI remota
 
-En preparación de ejecución en una rama aislada. El estado observado final se agregará al empaquetar. Una ejecución exitosa no equivale a configurar branch protection. No se crea una etiqueta v0.14.0/0.15.0 sin esa revisión.
+**SUCCESS confirmado** en [GitHub Actions run 49990159929](https://github.com/Usuario614/WORKFLOW-UPDATE/actions/runs/49990159929), commit `5f228fa0567f2e85465bca181bd4899e58088452`, rama `codex/wfp-sale-v0150`. Pasaron npm ci, npm run verify, Chromium headless, npm run test:browser y npm run audit:ci. La rama main no se modificó y no se creó una etiqueta de release. Evidencia estructurada: data-room/evidence/remote-ci.json.
+
+La regla de branch protection que haga obligatorio ese check no fue configurada; la conexión disponible permite consultar ese estado pero no modificar reglas administrativas. CI remota verificada y protección obligatoria son estados distintos. Antes de etiquetar o fusionar una release, exigir el check `WorkflowProof verify / verify` en las reglas del repositorio.
 
 ## Activaciones externas pendientes
 
