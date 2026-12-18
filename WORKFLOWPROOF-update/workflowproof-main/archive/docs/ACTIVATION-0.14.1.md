@@ -1,0 +1,13 @@
+# Activate the agency corrections
+
+1. Back up the Supabase database, then apply `supabase/migrations/20261217_agency_foundation.sql` to an existing installation, or `supabase/schema.sql` to a fresh project. It stores leads, not workflow exports. Test anonymous/owner/other-user permissions in a staging project before public activation.
+2. The waitlist and booking forms require the existing VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY. No service-role key belongs in a browser variable.
+3. Configure either the existing VITE_HANDOFF_CHECKOUT_URL or all four public manual-transfer variables: VITE_TRANSFER_ALIAS, VITE_TRANSFER_BENEFICIARY, VITE_TRANSFER_PROVIDER and VITE_TRANSFER_SCOPE. Manual payment status is confirmed only by an operator/server after checking settled funds; no screenshot or return URL is trusted. A transfer buys the one-time service, not a subscription.
+4. Complete seller identity, country and final terms/refund policy before accepting payments. Draft pages are visibly labeled.
+5. Set VITE_PUBLIC_SITE_URL to the real HTTPS origin before building. The build makes social image URLs absolute and adds a canonical URL when that value is configured.
+6. Optional analytics hooks call an already configured Plausible client only after consent, with no workflow properties and with query parameters omitted. No external script or provider account is installed automatically. Do not add an auto-pageview script without updating the notice and consent behavior.
+7. Both lead RPCs keep tables private and validate field lengths/consent. Booking limits each email to five requests/day; public waitlist submission still needs provider-level bot protection and operational cleanup before promotion. No confirmation email sender is configured.
+8. Configure a payment provider and a signed, idempotent webhook before enabling automatic subscriptions. Provider customer/subscription IDs must be mapped server-side to an authenticated user. Out-of-order events and cancellation/expiry must revoke rights appropriately. No webhook endpoint is exposed in this release.
+9. Existing pricing is a hypothesis. Local branding is a preview; a downloadable local renderer cannot serve as an enforceable paywall. Cloud writes are checked in SQL, while paid attribution removal/CLI distribution still require a licensing and delivery implementation.
+
+References: [Supabase database functions](https://supabase.com/docs/guides/database/functions), [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [n8n security audit](https://docs.n8n.io/hosting/securing/security-audit/), [Plausible custom events](https://plausible.io/docs/custom-event-goals).

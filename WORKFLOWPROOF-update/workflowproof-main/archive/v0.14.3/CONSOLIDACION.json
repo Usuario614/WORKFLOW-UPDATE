@@ -1,0 +1,22 @@
+{
+  "version": "0.14.3",
+  "consolidated_on": "2026-12-17",
+  "inputs": [
+    {
+      "name": "WFP-v0.14.2.zip",
+      "sha256": "8d5fe9f0d934e322c29a2e4614ed2eb2d1839f5d2ad29a22f59f4460c2ae3f22"
+    },
+    {
+      "name": "WorkflowProof-v0.13.1-release-ready.zip",
+      "sha256": "96c9bf553bda395f837a8d7fc83b76ce179b3b2d4419e5cf1ef9e3697094cafe"
+    }
+  ],
+  "normative_guide": "LEEME-PRIMERO.md",
+  "historical_material": "archive/",
+  "runtime_changes": [
+    "version identifiers",
+    "Windows startup scripts",
+    "pin existing Supabase dependency"
+  ],
+  "live_deployment_verified": false
+}

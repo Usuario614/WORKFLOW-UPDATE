@@ -172,7 +172,7 @@ function buildReport(workflow: N8nWorkflow, acceptances: RiskAcceptance[] = []):
   const score = Math.min(baseScore, gate.cap);
 
   return {
-    version: '0.13.1',
+    version: '0.15.0',
     generatedAt: new Date().toISOString(),
     workflowName: workflow.name || 'Unnamed workflow',
     score,
